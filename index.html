@@ -65,7 +65,7 @@
   <button id="btn" type="button">Actualizar</button>
 </div>
 <div class="kpis" id="kpis"></div>
-<div class="tools"><label for="fil">Recontador:</label> <select id="fil"><option value="">Todos</option></select></div>
+<select id="fil" hidden></select>
 <div class="legend" id="legend"></div>
 <div class="err" id="err"></div>
 <div class="wrap" id="wrap"><table id="grid"></table></div>
@@ -86,6 +86,7 @@
                 ['#6366f1','#2563eb'],['#0ea5e9','#06b6d4'],['#14b8a6','#10b981'],['#22c55e','#16a34a'],['#84cc16','#65a30d']];
   var SEMCOL = ['#f59e0b','#06b6d4','#6366f1','#e11d74','#16a34a','#ea580c'];
   var MODELO = null;
+  var ANIO_DEF = new Date().getFullYear();
 
   function parseCSV(text) {
     var rows = [], row = [], field = '', inQ = false, i = 0;
@@ -108,12 +109,34 @@
   }
 
   function pad(n) { return ('0' + n).slice(-2); }
+  var MES3 = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
   function fechaISO(s) {
-    s = (s || '').trim();
-    var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    s = String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!s) return null;
+    var m, y, mo, d;
+    // número de serie de Excel/Sheets
+    if (/^\d{5}$/.test(s)) { var t = Date.UTC(1899, 11, 30) + Number(s) * 86400000; return isoDe(t); }
+    // con nombre de mes: "5 de octubre de 2026", "5-oct-26", "lunes 5 oct 2026"
+    m = s.match(/(\d{1,2})\D*?([a-z]{3,})\D*?(\d{2,4})?(?:\D|$)/);
+    if (m) {
+      var k = MES3.indexOf(m[2].slice(0, 3));
+      if (k >= 0) {
+        y = m[3] ? Number(m[3]) : ANIO_DEF;
+        if (y < 100) y += 2000;
+        return y + '-' + pad(k + 1) + '-' + pad(m[1]);
+      }
+    }
+    m = s.match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);            // aaaa-mm-dd
     if (m) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
-    m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);   // dd/mm/aaaa
-    if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+    m = s.match(/(\d{1,2})\D(\d{1,2})(?:\D(\d{2,4}))?/);       // dd/mm/aaaa, dd/mm/aa, dd/mm
+    if (m) {
+      d = Number(m[1]); mo = Number(m[2]);
+      y = m[3] ? Number(m[3]) : ANIO_DEF;
+      if (y < 100) y += 2000;
+      if (mo > 12 && d <= 12) { var x = d; d = mo; mo = x; }
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+      return y + '-' + pad(mo) + '-' + pad(d);
+    }
     return null;
   }
   function limpia(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); }
@@ -124,33 +147,32 @@
   function utc(iso) { return Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)); }
   function isoDe(ms) { var d = new Date(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); }
 
-  // Columnas: A = desde estructura, B = hasta estructura, C = actividad (y día), D = fecha, E = recontadores.
+  // Columnas: A = desde estructura, B = hasta estructura, C = actividad (y día), D = fecha.
   function buildModel(values, hoy, actualizado) {
     var esEnc = function (s) { return /^(desde )?estructura$/i.test(s); };
     var bloques = [], actual = null, titulo = '';
 
     values.forEach(function (row, i) {
-      var a = limpia(row[0]), b = limpia(row[1]), c = limpia(row[2]), e = limpia(row[4]);
+      var a = limpia(row[0]), b = limpia(row[1]), c = limpia(row[2]);
       if (!titulo && i < 6 && /(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/i.test(row.join(' '))) {
         titulo = limpia(row.filter(function (x) { return x; }).join(' '));
       }
-      if (esEnc(a)) { actual = { fecha: fechaISO(row[3]), items: [] }; bloques.push(actual); return; }
+      if (esEnc(a)) { actual = { fecha: fechaISO(row[3]), raw: limpia(row[3]), items: [] }; bloques.push(actual); return; }
       if (!actual || !c) return;
-      actual.items.push({ desde: a, hasta: b, nombre: c, rec: e });
+      actual.items.push({ desde: a, hasta: b, nombre: c });
     });
 
-    var grupos = [], total = 0, sinFecha = 0, recs = {};
+    var grupos = [], total = 0, sinFecha = 0, recs = {}, muestra = [];
     bloques.forEach(function (bl) {
       if (!bl.items.length) return;
-      if (!bl.fecha) { sinFecha += bl.items.length; return; }
+      if (!bl.fecha) { sinFecha += bl.items.length; if (muestra.length < 3) muestra.push('«' + bl.raw + '»'); return; }
       total += bl.items.length;
       var d = new Date(utc(bl.fecha)).getUTCDay();
       grupos.push({
         fecha: bl.fecha, diaNombre: DIAS_LARGOS[d], diaNum: +bl.fecha.slice(8, 10),
         mes: MESES[+bl.fecha.slice(5, 7) - 1],
         items: bl.items.map(function (it) {
-          if (it.rec) recs[it.rec] = 1;
-          return { nombre: it.nombre, rango: rango(it), rec: it.rec };
+          return { nombre: it.nombre, rango: rango(it) };
         })
       });
     });
@@ -171,7 +193,7 @@
       }
     }
     return { titulo: titulo || 'Cronograma de recuentos', hoy: hoy, actualizado: actualizado, dias: dias, grupos: grupos,
-             total: total, sinFecha: sinFecha, recs: Object.keys(recs).sort() };
+             total: total, sinFecha: sinFecha, muestra: muestra, recs: Object.keys(recs).sort() };
   }
 
   function el(tag, attrs, text) {
@@ -191,15 +213,10 @@
 
     // selector de recontadores (conserva la selección)
     var sel = document.getElementById('fil');
-    if (sel.options.length !== m.recs.length + 1) {
-      sel.innerHTML = '<option value="">Todos</option>';
-      m.recs.forEach(function (r) { var o = el('option', { value: r }, r); sel.appendChild(o); });
-      sel.value = filtro;
-    }
 
     var grupos = m.grupos.map(function (g) {
       return { fecha: g.fecha, diaNombre: g.diaNombre, diaNum: g.diaNum, mes: g.mes, c: g.c,
-               items: g.items.filter(function (it) { return !filtro || it.rec === filtro; }) };
+               items: g.items };
     }).filter(function (g) { return g.items.length; });
     var tot = grupos.reduce(function (s, g) { return s + g.items.length; }, 0);
 
@@ -280,12 +297,11 @@
         l.style.borderLeft = '6px solid ' + g.c[0];
         l.appendChild(el('div', { 'class': 'name' }, it.nombre));
         if (it.rango) l.appendChild(el('div', { 'class': 'rango' }, 'Estructura ' + it.rango));
-        if (it.rec) { var rc = el('span', { 'class': 'rec' }, it.rec); rc.style.setProperty('--c', g.c[1]); l.appendChild(rc); }
         tr.appendChild(l);
         m.dias.forEach(function (d) {
           var td = el('td', { 'class': clsDia(d, m) });
           if (d.iso === g.fecha) {
-            var bar = el('span', { 'class': 'bar', title: it.nombre + (it.rec ? ' · ' + it.rec : '') + ' · ' + g.diaNombre + ' ' + g.diaNum });
+            var bar = el('span', { 'class': 'bar', title: it.nombre + '' + ' · ' + g.diaNombre + ' ' + g.diaNum });
             bar.style.background = grad;
             td.appendChild(bar);
           }
@@ -309,7 +325,7 @@
       .then(function (text) {
         MODELO = buildModel(parseCSV(text), hoyISO(), ahora());
         render(MODELO);
-        setErr('');
+        setErr(MODELO.sinFecha ? 'Hay actividades sin fecha reconocida. Valores leídos en la columna D: ' + MODELO.muestra.join(' ') : '');
         if (primera) { primera = false; var h = document.querySelector('th.hoy'); if (h) h.scrollIntoView({ inline: 'center', block: 'nearest' }); }
       })
       .catch(function (e) { setErr('No se pudo actualizar: ' + e.message); })
