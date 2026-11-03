@@ -7,42 +7,52 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
   <style>
-    /* Contenedor con scroll táctil habilitado */
-    .table-scroll-wrapper {
+    /* Contenedor principal con scroll horizontal en móviles */
+    .table-scroll-container {
       overflow-x: auto !important;
       -webkit-overflow-scrolling: touch;
-      touch-action: pan-x pan-y;
       width: 100%;
+      position: relative;
     }
     
-    /* Ancho mínimo obligado para que las semanas se desplieguen lateralmente */
     .schedule-table {
-      min-width: 1200px !important;
+      min-width: 1100px !important;
       width: max-content !important;
       border-collapse: separate;
       border-spacing: 0;
     }
 
-    /* Columna Actividad Fija a la izquierda */
+    /* Columna Actividad Fija (Sticky Left) */
     .col-sticky-actividad {
       position: sticky !important;
       left: 0 !important;
-      width: 135px !important;
-      min-width: 135px !important;
-      max-width: 135px !important;
+      width: 140px !important;
+      min-width: 140px !important;
+      max-width: 140px !important;
       word-break: break-word;
       white-space: normal;
-      box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.18);
+      box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.15);
+      z-index: 20;
+    }
+
+    /* Esquina superior izquierda fija sobre todo */
+    .sticky-corner {
+      position: sticky !important;
+      left: 0 !important;
+      top: 0 !important;
+      z-index: 30 !important;
+      width: 140px !important;
+      min-width: 140px !important;
     }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans min-h-screen pb-12">
 
-  <!-- Encabezado Gradient -->
+  <!-- Header Gradient -->
   <header class="bg-gradient-to-r from-amber-500 via-fuchsia-600 to-emerald-500 text-white shadow-lg p-4 md:p-6 mb-6">
     <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
       <div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight" id="main-title">Cronograma de Recuentos</h1>
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight">Cronograma de Recuentos</h1>
         <p class="text-xs md:text-sm text-white/80 mt-1" id="update-status">Cargando datos...</p>
       </div>
       <button onclick="fetchData()" class="bg-white text-slate-800 hover:bg-slate-100 font-bold px-5 py-2.5 rounded-lg shadow transition-all active:scale-95 text-sm flex items-center gap-2">
@@ -54,7 +64,7 @@
 
   <main class="max-w-7xl mx-auto px-2 sm:px-4">
 
-    <!-- Resumen de Contadores -->
+    <!-- Tarjetas de Resumen -->
     <div class="grid grid-cols-3 gap-3 mb-4">
       <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
         <div class="text-xl md:text-2xl font-black text-slate-800" id="stat-total">0</div>
@@ -70,15 +80,15 @@
       </div>
     </div>
 
-    <!-- Botones/Pills de Días -->
-    <div id="day-pills-container" class="flex flex-wrap gap-1.5 mb-5"></div>
+    <!-- Botones de Días (Pills) -->
+    <div id="day-pills-container" class="flex flex-wrap gap-1.5 mb-4"></div>
 
-    <!-- Indicador de Error / Notificación -->
-    <div id="error-box" class="hidden bg-rose-50 border-l-4 border-rose-500 p-4 mb-4 rounded-r-lg text-rose-700 text-sm"></div>
+    <!-- Mensajes de Error / Diagnóstico -->
+    <div id="error-box" class="hidden bg-rose-50 border-l-4 border-rose-500 p-3 mb-4 rounded-r-lg text-rose-700 text-xs"></div>
 
-    <!-- Contenedor con Scroll Lateral Ajustado -->
+    <!-- Tabla Principal con Scroll Horizontal y Columna Fija -->
     <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
-      <div class="table-scroll-wrapper">
+      <div class="table-scroll-container">
         <table class="schedule-table text-xs">
           <thead id="table-head"></thead>
           <tbody id="table-body" class="divide-y divide-slate-200"></tbody>
@@ -108,7 +118,6 @@
       statusEl.textContent = 'Actualizando datos...';
 
       try {
-        // Anti-cache para leer cambios de la planilla al instante
         const response = await fetch(CSV_URL + '&_t=' + new Date().getTime());
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const csvText = await response.text();
@@ -123,29 +132,80 @@
           }
         });
       } catch (err) {
-        statusEl.textContent = 'Error al actualizar';
-        errorBox.textContent = 'No se pudo obtener la planilla: ' + err.message;
+        statusEl.textContent = 'Error de conexión';
+        errorBox.textContent = 'Error al leer la planilla: ' + err.message;
         errorBox.classList.remove('hidden');
       }
     }
 
+    // Parser ultra flexible para interpretar cualquier formato de fecha de Sheets
     function parseSpanishDate(dateStr) {
       if (!dateStr) return null;
-      dateStr = dateStr.toString().trim();
-      
-      // Excel Serial Number
-      if (!isNaN(dateStr) && Number(dateStr) > 40000) {
+      dateStr = dateStr.toString().trim().toLowerCase();
+      if (!dateStr) return null;
+
+      // 1. Número de serie Excel
+      if (!isNaN(dateStr) && Number(dateStr) > 35000) {
         const utcDays = Math.floor(Number(dateStr) - 25569);
         return new Date(utcDays * 86400 * 1000);
       }
 
-      // dd/mm/yyyy o d/m/yy
-      const parts = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-      if (parts) {
-        let yr = parseInt(parts[3], 10);
-        if (yr < 100) yr += 2000;
-        return new Date(yr, parseInt(parts[2], 10) - 1, parseInt(parts[1], 10));
+      // 2. Formato YYYY-MM-DD
+      let match = dateStr.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+      if (match) {
+        return new Date(parseInt(match[1]), parseInt(match[2]) - 1, parseInt(match[3]));
       }
+
+      // 3. Formato DD/MM/YYYY o DD-MM-YY
+      match = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+      if (match) {
+        let yr = parseInt(match[3], 10);
+        if (yr < 100) yr += 2000;
+        return new Date(yr, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
+      }
+
+      // 4. Formato DD/MM o DD-MM (asume año actual)
+      match = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+      if (match) {
+        const yr = new Date().getFullYear();
+        return new Date(yr, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
+      }
+
+      // 5. Nombres de meses en texto (ej: "lun 2 nov", "2 de noviembre", "02-nov")
+      const months = {
+        enero: 0, ene: 0,
+        febrero: 1, feb: 1,
+        marzo: 2, mar: 2,
+        abril: 3, abr: 3,
+        mayo: 4, may: 4,
+        junio: 5, jun: 5,
+        julio: 6, jul: 6,
+        agosto: 7, ago: 7,
+        septiembre: 8, sep: 8, sept: 8,
+        octubre: 9, oct: 9,
+        noviembre: 10, nov: 10,
+        diciembre: 11, dic: 11
+      };
+
+      for (const [mName, mIdx] of Object.entries(months)) {
+        if (dateStr.includes(mName)) {
+          const nums = dateStr.match(/\d+/g);
+          if (nums && nums.length >= 1) {
+            const day = parseInt(nums[0], 10);
+            let year = new Date().getFullYear();
+            if (nums.length >= 2) {
+              let parsedYr = parseInt(nums[1], 10);
+              if (parsedYr > 2000) year = parsedYr;
+              else if (parsedYr < 100 && parsedYr > 20) year = 2000 + parsedYr;
+            }
+            return new Date(year, mIdx, day);
+          }
+        }
+      }
+
+      // 6. Intento final con Date.parse nativo
+      const fallback = new Date(dateStr);
+      if (!isNaN(fallback.getTime())) return fallback;
 
       return null;
     }
@@ -154,9 +214,8 @@
       if (!rows || rows.length <= 1) return;
 
       const items = [];
-      let noFechaCount = 0;
+      const unparsedSamples = [];
 
-      // Leer filas ignorando columna E (solo usa A, B, C, D)
       for (let i = 1; i < rows.length; i++) {
         const row = rows[i];
         const estDesde = row[0] || '';
@@ -168,18 +227,34 @@
 
         const dateObj = parseSpanishDate(fechaRaw);
         if (dateObj) {
-          items.push({ estDesde, estHasta, actividad, dateObj, dateKey: dateObj.toISOString().split('T')[0] });
+          // Normalizar clave YYYY-MM-DD
+          const yyyy = dateObj.getFullYear();
+          const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+          const dd = String(dateObj.getDate()).padStart(2, '0');
+          const dateKey = `${yyyy}-${mm}-${dd}`;
+
+          items.push({ estDesde, estHasta, actividad, dateObj, dateKey });
         } else {
-          noFechaCount++;
+          if (fechaRaw && unparsedSamples.length < 3) {
+            unparsedSamples.push(fechaRaw);
+          }
         }
       }
 
-      document.getElementById('stat-total').textContent = items.length + noFechaCount;
-      document.getElementById('stat-nofecha').textContent = noFechaCount;
+      const totalCount = items.length + unparsedSamples.length;
+      document.getElementById('stat-total').textContent = totalCount;
+      document.getElementById('stat-nofecha').textContent = unparsedSamples.length;
+
+      // Diagnóstico si alguna fecha no pudo ser interpretada
+      const errorBox = document.getElementById('error-box');
+      if (unparsedSamples.length > 0) {
+        errorBox.textContent = `Aviso: No se interpretó la fecha en algunas filas. Ejemplo de valores leídos: "${unparsedSamples.join('", "')}"`;
+        errorBox.classList.remove('hidden');
+      }
 
       if (items.length === 0) return;
 
-      // Obtener rango de fechas únicas
+      // Extraer fechas únicas ordenadas
       const uniqueDatesMap = {};
       items.forEach(it => { uniqueDatesMap[it.dateKey] = it.dateObj; });
       const sortedKeys = Object.keys(uniqueDatesMap).sort();
@@ -189,7 +264,7 @@
       const minDate = new Date(uniqueDatesMap[sortedKeys[0]]);
       const maxDate = new Date(uniqueDatesMap[sortedKeys[sortedKeys.length - 1]]);
 
-      // Generar todos los días del rango para crear la matriz continua
+      // Crear rango completo de días
       const allDates = [];
       let curr = new Date(minDate);
       while (curr <= maxDate) {
@@ -200,7 +275,6 @@
       // Agrupar por semanas
       const weeks = [];
       let currentWeek = [];
-
       allDates.forEach((d, idx) => {
         currentWeek.push(d);
         if (d.getDay() === 0 || idx === allDates.length - 1) {
@@ -209,7 +283,7 @@
         }
       });
 
-      // Renderizar Pills superiores de acceso rápido
+      // Renderizar Pills superiores
       const dayPillsContainer = document.getElementById('day-pills-container');
       dayPillsContainer.innerHTML = '';
       
@@ -225,15 +299,14 @@
         dayPillsContainer.appendChild(pill);
       });
 
-      // Construir Encabezado de la Tabla
+      // Encabezado de la Tabla
       const thead = document.getElementById('table-head');
       thead.innerHTML = '';
 
-      // Fila 1: Títulos de Semanas
+      // Fila 1: Banners de Semanas
       const trWeek = document.createElement('tr');
-      
       const thActHeader = document.createElement('th');
-      thActHeader.className = 'col-sticky-actividad sticky-header-actividad p-2 text-left font-bold text-xs uppercase tracking-wider border-b border-r border-slate-700';
+      thActHeader.className = 'sticky-corner bg-slate-900 text-white p-2 text-left font-bold text-xs uppercase tracking-wider border-b border-r border-slate-700';
       thActHeader.textContent = 'Actividad';
       trWeek.appendChild(thActHeader);
 
@@ -241,7 +314,7 @@
         const color = WEEK_COLORS[wIdx % WEEK_COLORS.length];
         const thW = document.createElement('th');
         thW.colSpan = w.length;
-        thW.className = `${color.bg} ${color.text} text-center font-bold text-xs py-2 px-1 border-b border-r border-slate-700 tracking-wider uppercase`;
+        thW.className = `${color.bg} ${color.text} text-center font-bold text-xs py-2 px-1 border-b border-r border-slate-700 uppercase tracking-wider`;
         const startDay = w[0].getDate();
         const endDay = w[w.length - 1].getDate();
         const monthName = w[0].toLocaleDateString('es-AR', { month: 'short' }).toUpperCase();
@@ -250,30 +323,30 @@
       });
       thead.appendChild(trWeek);
 
-      // Fila 2: Días individuales (Números y letras de días)
+      // Fila 2: Días individuales
       const trDays = document.createElement('tr');
       const thSubAct = document.createElement('th');
-      thSubAct.className = 'col-sticky-actividad bg-slate-900 text-white p-2 border-b border-r border-slate-700';
+      thSubAct.className = 'col-sticky-actividad bg-slate-900 border-b border-r border-slate-700';
       trDays.appendChild(thSubAct);
 
       allDates.forEach(d => {
         const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
         const thD = document.createElement('th');
-        thD.className = `p-1 text-center font-bold text-[11px] border-b border-r border-slate-300 min-w-[38px] max-w-[38px] ${isWeekend ? 'bg-slate-200 text-slate-600' : 'bg-slate-100 text-slate-800'}`;
+        thD.className = `p-1 text-center font-bold text-[11px] border-b border-r border-slate-300 min-w-[36px] max-w-[36px] ${isWeekend ? 'bg-slate-200 text-slate-600' : 'bg-slate-100 text-slate-800'}`;
         thD.innerHTML = `<div>${d.getDate()}</div><div class="text-[9px] font-normal uppercase">${DAY_NAMES[d.getDay()]}</div>`;
         trDays.appendChild(thD);
       });
       thead.appendChild(trDays);
 
-      // Construir Cuerpo de la Tabla (Filas por Actividad)
+      // Filas de Datos
       const tbody = document.getElementById('table-body');
       tbody.innerHTML = '';
 
       items.forEach((item, itemIdx) => {
         const tr = document.createElement('tr');
-        tr.className = itemIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50';
+        tr.className = itemIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60';
 
-        // Columna Fija Actividad
+        // Celda Fija Actividad
         const tdAct = document.createElement('td');
         tdAct.className = 'col-sticky-actividad p-2 font-medium text-slate-800 text-xs border-r border-b border-slate-200 bg-white';
         let estText = '';
@@ -283,24 +356,30 @@
         tdAct.innerHTML = `<div class="font-bold uppercase text-[11px] leading-tight text-slate-900">${item.actividad}</div>${estText}`;
         tr.appendChild(tdAct);
 
-        // Celda por cada día
+        // Celdas por Día
         allDates.forEach(d => {
-          const dKey = d.toISOString().split('T')[0];
+          const yyyy = d.getFullYear();
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          const dKey = `${yyyy}-${mm}-${dd}`;
+
           const isMatch = (item.dateKey === dKey);
           const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
 
           const td = document.createElement('td');
-          td.className = `p-1 border-r border-b border-slate-200 text-center min-w-[38px] max-w-[38px] ${isWeekend ? 'bg-slate-100/60' : ''}`;
+          td.className = `p-1 border-r border-b border-slate-200 text-center min-w-[36px] max-w-[36px] ${isWeekend ? 'bg-slate-100/60' : ''}`;
 
           if (isMatch) {
-            // Encontrar índice de semana para aplicar su color
             let weekIdx = 0;
             weeks.forEach((w, idx) => {
-              if (w.some(wd => wd.toISOString().split('T')[0] === dKey)) weekIdx = idx;
+              if (w.some(wd => {
+                const wdKey = `${wd.getFullYear()}-${String(wd.getMonth() + 1).padStart(2, '0')}-${String(wd.getDate()).padStart(2, '0')}`;
+                return wdKey === dKey;
+              })) weekIdx = idx;
             });
             const cellColor = WEEK_COLORS[weekIdx % WEEK_COLORS.length].cellBg;
 
-            td.innerHTML = `<div class="${cellColor} h-6 w-full rounded-md shadow-xs flex items-center justify-center text-white text-[10px] font-bold">✓</div>`;
+            td.innerHTML = `<div class="${cellColor} h-6 w-full rounded shadow-xs flex items-center justify-center text-white text-[10px] font-bold">✓</div>`;
           }
 
           tr.appendChild(td);
@@ -310,7 +389,6 @@
       });
     }
 
-    // Carga inicial y refresco automático cada 2 minutos
     fetchData();
     setInterval(fetchData, 120000);
   </script>
