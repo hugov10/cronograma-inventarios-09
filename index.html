@@ -3,11 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cronograma de Recuentos</title>
+  <title>Cronograma de Recuentos e Inventarios</title>
+
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+  <!-- FontAwesome CDN -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- PapaParse CSV Parser CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
   <style>
-    /* Contenedor principal con scroll horizontal en móviles */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #1e293b;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Gradient Header Banner */
+    .banner-gradient {
+      background: linear-gradient(110deg, #d97706 0%, #ec4899 30%, #8b5cf6 65%, #10b981 100%);
+    }
+
+    /* Touch smooth horizontal scrolling container */
     .table-scroll-container {
       overflow-x: auto !important;
       -webkit-overflow-scrolling: touch;
@@ -15,6 +35,7 @@
       position: relative;
     }
     
+    /* Enforced min width to enable horizontal scroll on phones */
     .schedule-table {
       min-width: 1100px !important;
       width: max-content !important;
@@ -22,85 +43,198 @@
       border-spacing: 0;
     }
 
-    /* Columna Actividad Fija (Sticky Left) */
+    /* Fixed Left Column for Actividad (A, B, C) */
     .col-sticky-actividad {
       position: sticky !important;
       left: 0 !important;
-      width: 140px !important;
-      min-width: 140px !important;
-      max-width: 140px !important;
+      width: 155px !important;
+      min-width: 155px !important;
+      max-width: 155px !important;
       word-break: break-word;
       white-space: normal;
-      box-shadow: 3px 0 6px -2px rgba(0, 0, 0, 0.15);
+      box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.12);
       z-index: 20;
+      background-color: #ffffff;
     }
 
-    /* Esquina superior izquierda fija sobre todo */
+    /* Top Left Corner Sticky Header */
     .sticky-corner {
       position: sticky !important;
       left: 0 !important;
       top: 0 !important;
       z-index: 30 !important;
-      width: 140px !important;
-      min-width: 140px !important;
+      width: 155px !important;
+      min-width: 155px !important;
+      max-width: 155px !important;
+      background-color: #0f172a;
+      color: #ffffff;
+      box-shadow: 4px 0 8px -2px rgba(0, 0, 0, 0.18);
+    }
+
+    /* Alternating row background for sticky column */
+    tr:nth-child(even) .col-sticky-actividad {
+      background-color: #f8fafc;
     }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans min-h-screen pb-12">
+<body class="min-h-screen pb-16">
 
-  <!-- Header Gradient -->
-  <header class="bg-gradient-to-r from-amber-500 via-fuchsia-600 to-emerald-500 text-white shadow-lg p-4 md:p-6 mb-6">
-    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-      <div>
-        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight">Cronograma de Recuentos</h1>
-        <p class="text-xs md:text-sm text-white/80 mt-1" id="update-status">Cargando datos...</p>
+  <!-- Header Banner -->
+  <header class="shadow-lg mb-4">
+    <div class="banner-gradient text-white px-4 py-5 md:px-8 md:py-6 rounded-b-3xl shadow-xl">
+      <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+        <div>
+          <h1 id="page-title" class="text-2xl md:text-3xl font-black tracking-tight drop-shadow-sm">
+            Cronograma Recuentos
+          </h1>
+          <p id="status-text" class="mt-1 text-xs md:text-sm font-semibold opacity-95 flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            Cargando datos desde Google Sheets...
+          </p>
+        </div>
+        
+        <div class="flex items-center gap-2 w-full md:w-auto justify-between md:justify-end">
+          <div id="last-update" class="text-xs bg-black/25 px-3 py-1.5 rounded-full backdrop-blur-md text-white font-medium">
+            Actualizando...
+          </div>
+          <button id="refresh-btn" onclick="fetchData()" class="px-4 py-2 bg-white text-slate-900 font-extrabold rounded-full shadow-lg hover:bg-slate-100 transition transform active:scale-95 flex items-center gap-2 text-xs md:text-sm">
+            <i id="refresh-icon" class="fa-solid fa-rotate text-indigo-600"></i>
+            <span>Actualizar</span>
+          </button>
+        </div>
       </div>
-      <button onclick="fetchData()" class="bg-white text-slate-800 hover:bg-slate-100 font-bold px-5 py-2.5 rounded-lg shadow transition-all active:scale-95 text-sm flex items-center gap-2">
-        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-        Actualizar
-      </button>
     </div>
   </header>
 
+  <!-- Main Container -->
   <main class="max-w-7xl mx-auto px-2 sm:px-4">
 
-    <!-- Tarjetas de Resumen -->
-    <div class="grid grid-cols-3 gap-3 mb-4">
-      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
-        <div class="text-xl md:text-2xl font-black text-slate-800" id="stat-total">0</div>
-        <div class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">Actividades</div>
+    <!-- KPI Statistics Badges -->
+    <div id="stats-bar" class="grid grid-cols-3 gap-3 mb-4">
+      <div class="bg-white p-3 rounded-2xl shadow-sm border-t-4 border-amber-500 border-x border-b border-slate-200 text-center">
+        <p id="stat-total" class="text-xl md:text-2xl font-black text-slate-800 leading-none">0</p>
+        <p class="text-[11px] font-bold text-slate-500 mt-1 uppercase tracking-wider">actividades</p>
       </div>
-      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
-        <div class="text-xl md:text-2xl font-black text-sky-600" id="stat-days">0</div>
-        <div class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">Días Programados</div>
+
+      <div class="bg-white p-3 rounded-2xl shadow-sm border-t-4 border-cyan-500 border-x border-b border-slate-200 text-center">
+        <p id="stat-days" class="text-xl md:text-2xl font-black text-slate-800 leading-none">0</p>
+        <p class="text-[11px] font-bold text-slate-500 mt-1 uppercase tracking-wider">días programados</p>
       </div>
-      <div class="bg-white p-3 rounded-xl shadow-sm border border-slate-200">
-        <div class="text-xl md:text-2xl font-black text-rose-500" id="stat-nofecha">0</div>
-        <div class="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">Sin Fecha</div>
+
+      <div class="bg-white p-3 rounded-2xl shadow-sm border-t-4 border-pink-500 border-x border-b border-slate-200 text-center">
+        <p id="stat-unparsed" class="text-xl md:text-2xl font-black text-slate-800 leading-none">0</p>
+        <p class="text-[11px] font-bold text-slate-500 mt-1 uppercase tracking-wider">sin fecha</p>
       </div>
     </div>
 
-    <!-- Botones de Días (Pills) -->
-    <div id="day-pills-container" class="flex flex-wrap gap-1.5 mb-4"></div>
+    <!-- Day Filter Pills Bar -->
+    <div class="mb-4 bg-white p-3 rounded-2xl shadow-sm border border-slate-200">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <i class="fa-solid fa-filter text-indigo-500 text-xs"></i>
+          Filtrar por Día
+        </span>
+        <button id="reset-day-filter" onclick="filterByDay(null)" class="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 hidden">
+          Mostrar todos
+        </button>
+      </div>
+      <div id="day-pills-container" class="flex items-center gap-2 overflow-x-auto pb-1 touch-scroll">
+        <!-- Dynamically populated day pills e.g. Lu 2 (3), Ma 3 (5) -->
+      </div>
+    </div>
 
-    <!-- Mensajes de Error / Diagnóstico -->
-    <div id="error-box" class="hidden bg-rose-50 border-l-4 border-rose-500 p-3 mb-4 rounded-r-lg text-rose-700 text-xs"></div>
+    <!-- Controls: Search Input -->
+    <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 mb-4 flex flex-col md:flex-row gap-3 items-center justify-between">
+      <div class="relative w-full md:w-80">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+        <input type="text" id="search-input" oninput="handleSearch()" placeholder="Buscar por actividad o estructura..." 
+               class="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition">
+        <button id="clear-search" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
 
-    <!-- Tabla Principal con Scroll Horizontal y Columna Fija -->
-    <div class="bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+      <div class="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+        <i class="fa-solid fa-arrows-left-right text-indigo-500"></i>
+        <span>Deslizá hacia los lados para recorrer el calendario</span>
+      </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div id="error-container" class="hidden mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r-2xl shadow-sm">
+      <div class="flex items-start gap-3">
+        <i class="fa-solid fa-circle-exclamation text-red-500 text-lg mt-0.5"></i>
+        <div>
+          <h3 class="font-bold text-red-800 text-sm" id="error-title">Error al cargar datos</h3>
+          <p class="text-xs text-red-700 mt-1" id="error-msg"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATRIX TABLE (Horizontally Scrollable with Sticky Left Column) -->
+    <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden mb-8">
       <div class="table-scroll-container">
         <table class="schedule-table text-xs">
-          <thead id="table-head"></thead>
-          <tbody id="table-body" class="divide-y divide-slate-200"></tbody>
+          <thead id="table-head">
+            <!-- Row 1: Week Banners -->
+            <!-- Row 2: Date Headers -->
+          </thead>
+          <tbody id="table-body" class="divide-y divide-slate-100 font-medium">
+            <!-- Dynamic Matrix Rows -->
+          </tbody>
         </table>
       </div>
     </div>
 
   </main>
 
-  <script>
-    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTzgPUebIo5FPNI40x78IeKhZBGeh37LpiXvjsuvDcjNYHsqT_aD4xkcc_DytGda9eMf7bkdIVhpO9u/pub?gid=464736841&single=true&output=csv";
+  <!-- Activity Detail Modal -->
+  <div id="detail-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden transition-opacity">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border border-slate-100">
+      <div class="flex justify-between items-start mb-3">
+        <span id="modal-date-badge" class="px-3 py-1 bg-indigo-50 text-indigo-700 font-bold text-xs rounded-full border border-indigo-100">
+          -
+        </span>
+        <button onclick="closeModal()" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
 
+      <h3 id="modal-title" class="text-base font-black text-slate-900 leading-snug mb-3">
+        Detalle de Actividad
+      </h3>
+
+      <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2 text-xs mb-4">
+        <div class="flex justify-between border-b border-slate-200 pb-1.5">
+          <span class="text-slate-400 font-semibold">Estructura Desde:</span>
+          <span id="modal-est-desde" class="font-bold text-slate-800">-</span>
+        </div>
+        <div class="flex justify-between border-b border-slate-200 pb-1.5">
+          <span class="text-slate-400 font-semibold">Estructura Hasta:</span>
+          <span id="modal-est-hasta" class="font-bold text-slate-800">-</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400 font-semibold">Fecha Programada:</span>
+          <span id="modal-fecha" class="font-bold text-indigo-600">-</span>
+        </div>
+      </div>
+
+      <button onclick="closeModal()" class="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition">
+        Cerrar
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // CSV Published URL (gid=464736841)
+    const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTzgPUebIo5FPNI40x78IeKhZBGeh37LpiXvjsuvDcjNYHsqT_aD4xkcc_DytGda9eMf7bkdIVhpO9u/pub?gid=464736841&single=true&output=csv';
+
+    const WEEKDAYS_ES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const WEEKDAYS_SHORT = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'];
+    const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const MONTHS_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+    // Week Header Colors
     const WEEK_COLORS = [
       { bg: 'bg-teal-600', text: 'text-white', cellBg: 'bg-teal-500' },
       { bg: 'bg-indigo-600', text: 'text-white', cellBg: 'bg-indigo-500' },
@@ -109,42 +243,24 @@
       { bg: 'bg-amber-600', text: 'text-white', cellBg: 'bg-amber-500' }
     ];
 
-    const DAY_NAMES = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'];
+    // State
+    let allActivitiesList = [];
+    let uniqueDatesMap = {};
+    let sortedDateKeys = [];
+    let allDateCols = [];
+    let searchQuery = '';
+    let selectedDayFilter = null;
+    let sheetYear = 2026; // Default year inferred from sheet header
 
-    async function fetchData() {
-      const statusEl = document.getElementById('update-status');
-      const errorBox = document.getElementById('error-box');
-      errorBox.classList.add('hidden');
-      statusEl.textContent = 'Actualizando datos...';
-
-      try {
-        const response = await fetch(CSV_URL + '&_t=' + new Date().getTime());
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        const csvText = await response.text();
-        
-        Papa.parse(csvText, {
-          header: false,
-          skipEmptyLines: true,
-          complete: function(results) {
-            renderSchedule(results.data);
-            const now = new Date();
-            statusEl.textContent = 'Actualizado: ' + now.toLocaleDateString('es-AR') + ' ' + now.toLocaleTimeString('es-AR', {hour: '2-digit', minute:'2-digit'});
-          }
-        });
-      } catch (err) {
-        statusEl.textContent = 'Error de conexión';
-        errorBox.textContent = 'Error al leer la planilla: ' + err.message;
-        errorBox.classList.remove('hidden');
-      }
-    }
-
-    // Parser ultra flexible para interpretar cualquier formato de fecha de Sheets
-    function parseSpanishDate(dateStr) {
+    /**
+     * Flexible Spanish Date Parser
+     */
+    function parseSpanishDate(dateStr, defaultYear = 2026) {
       if (!dateStr) return null;
       dateStr = dateStr.toString().trim().toLowerCase();
       if (!dateStr) return null;
 
-      // 1. Número de serie Excel
+      // 1. Excel serial number
       if (!isNaN(dateStr) && Number(dateStr) > 35000) {
         const utcDays = Math.floor(Number(dateStr) - 25569);
         return new Date(utcDays * 86400 * 1000);
@@ -164,27 +280,17 @@
         return new Date(yr, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
       }
 
-      // 4. Formato DD/MM o DD-MM (asume año actual)
+      // 4. Formato DD/MM o DD-MM
       match = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})$/);
       if (match) {
-        const yr = new Date().getFullYear();
-        return new Date(yr, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
+        return new Date(defaultYear, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
       }
 
-      // 5. Nombres de meses en texto (ej: "lun 2 nov", "2 de noviembre", "02-nov")
+      // 5. Nombres de meses en texto (ej: "2-nov", "3 nov", "lunes 2-nov", "2 de noviembre")
       const months = {
-        enero: 0, ene: 0,
-        febrero: 1, feb: 1,
-        marzo: 2, mar: 2,
-        abril: 3, abr: 3,
-        mayo: 4, may: 4,
-        junio: 5, jun: 5,
-        julio: 6, jul: 6,
-        agosto: 7, ago: 7,
-        septiembre: 8, sep: 8, sept: 8,
-        octubre: 9, oct: 9,
-        noviembre: 10, nov: 10,
-        diciembre: 11, dic: 11
+        enero: 0, ene: 0, febrero: 1, feb: 1, marzo: 2, mar: 2, abril: 3, abr: 3,
+        mayo: 4, may: 4, junio: 5, jun: 5, julio: 6, jul: 6, agosto: 7, ago: 7,
+        septiembre: 8, sep: 8, sept: 8, octubre: 9, oct: 9, noviembre: 10, nov: 10, diciembre: 11, dic: 11
       };
 
       for (const [mName, mIdx] of Object.entries(months)) {
@@ -192,7 +298,7 @@
           const nums = dateStr.match(/\d+/g);
           if (nums && nums.length >= 1) {
             const day = parseInt(nums[0], 10);
-            let year = new Date().getFullYear();
+            let year = defaultYear;
             if (nums.length >= 2) {
               let parsedYr = parseInt(nums[1], 10);
               if (parsedYr > 2000) year = parsedYr;
@@ -203,110 +309,299 @@
         }
       }
 
-      // 6. Intento final con Date.parse nativo
-      const fallback = new Date(dateStr);
-      if (!isNaN(fallback.getTime())) return fallback;
-
       return null;
     }
 
-    function renderSchedule(rows) {
-      if (!rows || rows.length <= 1) return;
+    function formatDateKey(d) {
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
 
-      const items = [];
-      const unparsedSamples = [];
+    function isToday(d) {
+      const today = new Date();
+      return d.getDate() === today.getDate() &&
+             d.getMonth() === today.getMonth() &&
+             d.getFullYear() === today.getFullYear();
+    }
 
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        const estDesde = row[0] || '';
-        const estHasta = row[1] || '';
-        const actividad = row[2] || '';
-        const fechaRaw = row[3] || '';
+    /**
+     * Fetch CSV Data with Anti-cache timestamp query parameter
+     */
+    function fetchData() {
+      const refreshIcon = document.getElementById('refresh-icon');
+      const statusText = document.getElementById('status-text');
+      const errorContainer = document.getElementById('error-container');
 
-        if (!actividad && !estDesde) continue;
+      refreshIcon.classList.add('fa-spin');
+      statusText.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span> Actualizando información...`;
+      errorContainer.classList.add('hidden');
 
-        const dateObj = parseSpanishDate(fechaRaw);
-        if (dateObj) {
-          // Normalizar clave YYYY-MM-DD
-          const yyyy = dateObj.getFullYear();
-          const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
-          const dd = String(dateObj.getDate()).padStart(2, '0');
-          const dateKey = `${yyyy}-${mm}-${dd}`;
+      // Append timestamp parameter to force fresh data download
+      const cacheBusterUrl = CSV_URL + '&_t=' + new Date().getTime();
 
-          items.push({ estDesde, estHasta, actividad, dateObj, dateKey });
-        } else {
-          if (fechaRaw && unparsedSamples.length < 3) {
-            unparsedSamples.push(fechaRaw);
+      Papa.parse(cacheBusterUrl, {
+        download: true,
+        header: false,
+        skipEmptyLines: true,
+        complete: function(results) {
+          refreshIcon.classList.remove('fa-spin');
+
+          if (!results.data || results.data.length === 0) {
+            showError('Sin datos', 'No se encontraron filas en la planilla publicada.');
+            return;
+          }
+
+          processCSVData(results.data);
+
+          const now = new Date();
+          const timeStr = `${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+          statusText.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span> En línea (${timeStr})`;
+          document.getElementById('last-update').innerText = `Actualizado ${timeStr}`;
+        },
+        error: function(err) {
+          refreshIcon.classList.remove('fa-spin');
+          showError('Error al conectar con Google', 'No se pudo descargar el CSV. Verifica la publicación de la planilla.');
+        }
+      });
+    }
+
+    function showError(title, msg) {
+      const errorContainer = document.getElementById('error-container');
+      document.getElementById('error-title').innerText = title;
+      document.getElementById('error-msg').innerText = msg;
+      errorContainer.classList.remove('hidden');
+      document.getElementById('status-text').innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-red-400"></span> Error de conexión`;
+    }
+
+    /**
+     * Process CSV data (Columns A, B, C, D) with Date Inheritance
+     */
+    function processCSVData(rows) {
+      allActivitiesList = [];
+      uniqueDatesMap = {};
+      let currentDateObj = null;
+      let unparsedCount = 0;
+
+      // Check header for year (e.g., "Noviembre 2026")
+      rows.slice(0, 5).forEach(r => {
+        const text = (r.join(' ')).toLowerCase();
+        const yearMatch = text.match(/\b(202[4-9])\b/);
+        if (yearMatch) {
+          sheetYear = parseInt(yearMatch[1], 10);
+        }
+      });
+
+      const dayNamesReg = /^(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)/i;
+      const headerKeywords = ['desde', 'hasta', 'estructura', 'actividad', 'cronograma', 'recuentos', 'fecha'];
+
+      rows.forEach((row, idx) => {
+        if (!row || row.length === 0) return;
+
+        const colA = (row[0] || '').toString().trim();
+        const colB = (row[1] || '').toString().trim();
+        const colC = (row[2] || '').toString().trim();
+        const colD = (row[3] || '').toString().trim();
+
+        if (!colA && !colB && !colC && !colD) return;
+
+        const lowerA = colA.toLowerCase();
+        const lowerB = colB.toLowerCase();
+        const lowerC = colC.toLowerCase();
+        const lowerD = colD.toLowerCase();
+
+        // Check if Col D (or Col C) contains a new date string (e.g., "2-nov", "3-nov")
+        let rowDate = parseSpanishDate(colD, sheetYear) || parseSpanishDate(colC, sheetYear);
+        if (rowDate) {
+          currentDateObj = rowDate;
+        }
+
+        // Ignore header rows (e.g. "Desde Estruct", "Hasta Estruct", "Cronograma")
+        const isHeaderRow = headerKeywords.some(kw => lowerA.includes(kw) || lowerB.includes(kw) || lowerC.includes(kw));
+        if (isHeaderRow || lowerC.includes('cronograma')) {
+          return;
+        }
+
+        // Ignore day section divider rows (e.g. "Lunes", "Martes", "Miercoles")
+        if (dayNamesReg.test(lowerC) || lowerC.includes('actividades')) {
+          return;
+        }
+
+        // Valid product activity row
+        if (colC) {
+          const assignedDate = rowDate || currentDateObj;
+
+          if (assignedDate) {
+            const dateKey = formatDateKey(assignedDate);
+            uniqueDatesMap[dateKey] = assignedDate;
+
+            // Build Structure Label from Col A & Col B
+            let estText = '';
+            if (colA && colB) {
+              if (colA === colB) {
+                estText = `Estructura ${colA}`;
+              } else {
+                estText = `Estructura ${colA} – ${colB}`;
+              }
+            } else if (colA) {
+              estText = `Estructura ${colA}`;
+            } else if (colB) {
+              estText = `Estructura ${colB}`;
+            }
+
+            allActivitiesList.push({
+              id: `act-${idx}`,
+              estDesde: colA,
+              estHasta: colB,
+              estText: estText,
+              actividad: colC,
+              dateObj: assignedDate,
+              dateKey: dateKey
+            });
+          } else {
+            unparsedCount++;
           }
         }
+      });
+
+      sortedDateKeys = Object.keys(uniqueDatesMap).sort();
+
+      // Build continuous calendar days for columns
+      allDateCols = [];
+      if (sortedDateKeys.length > 0) {
+        const minDate = new Date(uniqueDatesMap[sortedDateKeys[0]]);
+        const maxDate = new Date(uniqueDatesMap[sortedDateKeys[sortedDateKeys.length - 1]]);
+        
+        let cur = new Date(minDate);
+        while (cur <= maxDate) {
+          allDateCols.push({
+            key: formatDateKey(cur),
+            dateObj: new Date(cur)
+          });
+          cur.setDate(cur.getDate() + 1);
+        }
+
+        // Update Title with month/year
+        const mName = MONTHS_ES[minDate.getMonth()];
+        const yNum = minDate.getFullYear();
+        document.getElementById('page-title').innerText = `Cronograma Recuentos ${mName} ${yNum}`;
       }
 
-      const totalCount = items.length + unparsedSamples.length;
-      document.getElementById('stat-total').textContent = totalCount;
-      document.getElementById('stat-nofecha').textContent = unparsedSamples.length;
+      updateKPIs(unparsedCount);
+      renderDayPills();
+      renderMatrixView();
+    }
 
-      // Diagnóstico si alguna fecha no pudo ser interpretada
-      const errorBox = document.getElementById('error-box');
-      if (unparsedSamples.length > 0) {
-        errorBox.textContent = `Aviso: No se interpretó la fecha en algunas filas. Ejemplo de valores leídos: "${unparsedSamples.join('", "')}"`;
-        errorBox.classList.remove('hidden');
+    /**
+     * Update KPI badges
+     */
+    function updateKPIs(unparsedCount) {
+      document.getElementById('stat-total').innerText = allActivitiesList.length;
+      document.getElementById('stat-days').innerText = sortedDateKeys.length;
+      document.getElementById('stat-unparsed').innerText = unparsedCount;
+    }
+
+    /**
+     * Render Day Filter Pills
+     */
+    function renderDayPills() {
+      const container = document.getElementById('day-pills-container');
+      container.innerHTML = '';
+
+      sortedDateKeys.forEach((key, idx) => {
+        const dateObj = uniqueDatesMap[key];
+        const dayOfWeek = dateObj.getDay();
+        const count = allActivitiesList.filter(i => i.dateKey === key).length;
+
+        const pill = document.createElement('button');
+        pill.onclick = () => filterByDay(key);
+        
+        const isSelected = selectedDayFilter === key;
+        pill.className = `px-3 py-1.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition border shadow-sm ${
+          isSelected 
+            ? 'bg-slate-900 text-white border-slate-900 ring-2 ring-indigo-500' 
+            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+        }`;
+
+        pill.innerHTML = `
+          <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span>${WEEKDAYS_SHORT[dayOfWeek]} ${dateObj.getDate()}</span>
+          <span class="opacity-80 text-[10px]">(${count})</span>
+        `;
+
+        container.appendChild(pill);
+      });
+    }
+
+    function filterByDay(key) {
+      selectedDayFilter = (selectedDayFilter === key) ? null : key;
+      document.getElementById('reset-day-filter').classList.toggle('hidden', selectedDayFilter === null);
+      renderDayPills();
+      renderMatrixView();
+    }
+
+    function handleSearch() {
+      const input = document.getElementById('search-input');
+      const clearBtn = document.getElementById('clear-search');
+      searchQuery = input.value.trim().toLowerCase();
+      clearBtn.classList.toggle('hidden', searchQuery.length === 0);
+      renderMatrixView();
+    }
+
+    function clearSearch() {
+      document.getElementById('search-input').value = '';
+      document.getElementById('clear-search').classList.add('hidden');
+      searchQuery = '';
+      renderMatrixView();
+    }
+
+    function filterMatches(item) {
+      if (selectedDayFilter && item.dateKey !== selectedDayFilter) return false;
+      if (!searchQuery) return true;
+      const text = `${item.estDesde} ${item.estHasta} ${item.actividad}`.toLowerCase();
+      return text.includes(searchQuery);
+    }
+
+    /**
+     * Render Matrix Schedule View
+     */
+    function renderMatrixView() {
+      const thead = document.getElementById('table-head');
+      const tbody = document.getElementById('table-body');
+
+      thead.innerHTML = '';
+      tbody.innerHTML = '';
+
+      const filteredItems = allActivitiesList.filter(filterMatches);
+
+      if (allDateCols.length === 0 || filteredItems.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td class="p-8 text-center text-slate-400 font-bold text-xs" colspan="15">
+              No se encontraron actividades para mostrar.
+            </td>
+          </tr>
+        `;
+        return;
       }
 
-      if (items.length === 0) return;
-
-      // Extraer fechas únicas ordenadas
-      const uniqueDatesMap = {};
-      items.forEach(it => { uniqueDatesMap[it.dateKey] = it.dateObj; });
-      const sortedKeys = Object.keys(uniqueDatesMap).sort();
-
-      document.getElementById('stat-days').textContent = sortedKeys.length;
-
-      const minDate = new Date(uniqueDatesMap[sortedKeys[0]]);
-      const maxDate = new Date(uniqueDatesMap[sortedKeys[sortedKeys.length - 1]]);
-
-      // Crear rango completo de días
-      const allDates = [];
-      let curr = new Date(minDate);
-      while (curr <= maxDate) {
-        allDates.push(new Date(curr));
-        curr.setDate(curr.getDate() + 1);
-      }
-
-      // Agrupar por semanas
+      // Group continuous calendar days into weeks
       const weeks = [];
       let currentWeek = [];
-      allDates.forEach((d, idx) => {
+      allDateCols.forEach((colObj, idx) => {
+        const d = colObj.dateObj;
         currentWeek.push(d);
-        if (d.getDay() === 0 || idx === allDates.length - 1) {
+        if (d.getDay() === 0 || idx === allDateCols.length - 1) { // Sunday or last
           weeks.push([...currentWeek]);
           currentWeek = [];
         }
       });
 
-      // Renderizar Pills superiores
-      const dayPillsContainer = document.getElementById('day-pills-container');
-      dayPillsContainer.innerHTML = '';
-      
-      sortedKeys.forEach(key => {
-        const dObj = uniqueDatesMap[key];
-        const count = items.filter(i => i.dateKey === key).length;
-        const dayNum = dObj.getDate();
-        const dayName = DAY_NAMES[dObj.getDay()];
-        
-        const pill = document.createElement('span');
-        pill.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white border border-slate-300 text-slate-700 shadow-xs';
-        pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> ${dayName} ${dayNum} (${count})`;
-        dayPillsContainer.appendChild(pill);
-      });
-
-      // Encabezado de la Tabla
-      const thead = document.getElementById('table-head');
-      thead.innerHTML = '';
-
-      // Fila 1: Banners de Semanas
+      // Row 1: Week Header Banners
       const trWeek = document.createElement('tr');
       const thActHeader = document.createElement('th');
-      thActHeader.className = 'sticky-corner bg-slate-900 text-white p-2 text-left font-bold text-xs uppercase tracking-wider border-b border-r border-slate-700';
+      thActHeader.className = 'sticky-corner p-2.5 text-left font-extrabold text-xs uppercase tracking-wider border-b border-r border-slate-700 align-middle';
       thActHeader.textContent = 'Actividad';
       trWeek.appendChild(thActHeader);
 
@@ -314,72 +609,90 @@
         const color = WEEK_COLORS[wIdx % WEEK_COLORS.length];
         const thW = document.createElement('th');
         thW.colSpan = w.length;
-        thW.className = `${color.bg} ${color.text} text-center font-bold text-xs py-2 px-1 border-b border-r border-slate-700 uppercase tracking-wider`;
+        thW.className = `${color.bg} ${color.text} text-center font-extrabold text-xs py-2 px-1 border-b border-r border-slate-700 uppercase tracking-widest`;
         const startDay = w[0].getDate();
         const endDay = w[w.length - 1].getDate();
-        const monthName = w[0].toLocaleDateString('es-AR', { month: 'short' }).toUpperCase();
+        const monthName = MONTHS_SHORT[w[0].getMonth()].toUpperCase();
         thW.textContent = `SEMANA ${startDay}-${endDay} / ${monthName}`;
         trWeek.appendChild(thW);
       });
       thead.appendChild(trWeek);
 
-      // Fila 2: Días individuales
+      // Row 2: Date Columns (12 Ju, 13 Vi, 14 Sa...)
       const trDays = document.createElement('tr');
       const thSubAct = document.createElement('th');
-      thSubAct.className = 'col-sticky-actividad bg-slate-900 border-b border-r border-slate-700';
+      thSubAct.className = 'sticky-corner p-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-r border-slate-700 bg-slate-900';
+      thSubAct.textContent = 'Estructura';
       trDays.appendChild(thSubAct);
 
-      allDates.forEach(d => {
-        const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
+      allDateCols.forEach(colObj => {
+        const d = colObj.dateObj;
+        const dayOfWeek = d.getDay();
+        const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+        const todayFlag = isToday(d);
+
         const thD = document.createElement('th');
-        thD.className = `p-1 text-center font-bold text-[11px] border-b border-r border-slate-300 min-w-[36px] max-w-[36px] ${isWeekend ? 'bg-slate-200 text-slate-600' : 'bg-slate-100 text-slate-800'}`;
-        thD.innerHTML = `<div>${d.getDate()}</div><div class="text-[9px] font-normal uppercase">${DAY_NAMES[d.getDay()]}</div>`;
+        thD.className = `p-1 text-center font-bold text-[11px] border-b border-r border-slate-300 min-w-[36px] max-w-[40px] w-[38px] ${
+          todayFlag 
+            ? 'bg-amber-400 text-slate-900 ring-2 ring-amber-400 font-black' 
+            : isWeekend 
+              ? 'bg-slate-200 text-slate-600' 
+              : 'bg-cyan-600 text-white'
+        }`;
+
+        thD.innerHTML = `
+          <div class="flex flex-col items-center justify-center leading-none">
+            <span class="text-xs font-black">${d.getDate()}</span>
+            <span class="text-[9px] font-extrabold uppercase mt-0.5 opacity-90">${WEEKDAYS_SHORT[dayOfWeek]}</span>
+          </div>
+        `;
         trDays.appendChild(thD);
       });
       thead.appendChild(trDays);
 
-      // Filas de Datos
-      const tbody = document.getElementById('table-body');
-      tbody.innerHTML = '';
-
-      items.forEach((item, itemIdx) => {
+      // Render Activity Data Rows
+      filteredItems.forEach((item, itemIdx) => {
         const tr = document.createElement('tr');
-        tr.className = itemIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/60';
+        tr.className = "hover:bg-indigo-50/50 transition border-b border-slate-100";
 
-        // Celda Fija Actividad
+        // Sticky Left Column (Actividad Name + Estructura Detail)
         const tdAct = document.createElement('td');
-        tdAct.className = 'col-sticky-actividad p-2 font-medium text-slate-800 text-xs border-r border-b border-slate-200 bg-white';
-        let estText = '';
-        if (item.estDesde || item.estHasta) {
-          estText = `<div class="text-[10px] text-slate-500 font-normal">Estructura ${item.estDesde} ${item.estHasta}</div>`;
-        }
-        tdAct.innerHTML = `<div class="font-bold uppercase text-[11px] leading-tight text-slate-900">${item.actividad}</div>${estText}`;
+        tdAct.className = 'col-sticky-actividad p-2 border-r border-b border-slate-200 align-middle';
+
+        tdAct.innerHTML = `
+          <div class="flex flex-col">
+            <p class="text-[11px] font-black text-slate-900 leading-tight uppercase">
+              ${item.actividad}
+            </p>
+            ${item.estText ? `<p class="text-[10px] text-slate-500 font-semibold leading-tight mt-0.5">${item.estText}</p>` : ''}
+          </div>
+        `;
         tr.appendChild(tdAct);
 
-        // Celdas por Día
-        allDates.forEach(d => {
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, '0');
-          const dd = String(d.getDate()).padStart(2, '0');
-          const dKey = `${yyyy}-${mm}-${dd}`;
-
+        // Date Columns (Checkmark badge under exact scheduled day)
+        allDateCols.forEach(colObj => {
+          const dKey = colObj.key;
           const isMatch = (item.dateKey === dKey);
-          const isWeekend = (d.getDay() === 0 || d.getDay() === 6);
+          const isWeekend = (colObj.dateObj.getDay() === 0 || colObj.dateObj.getDay() === 6);
 
           const td = document.createElement('td');
-          td.className = `p-1 border-r border-b border-slate-200 text-center min-w-[36px] max-w-[36px] ${isWeekend ? 'bg-slate-100/60' : ''}`;
+          td.className = `p-1 border-r border-b border-slate-200 text-center align-middle min-w-[36px] max-w-[40px] w-[38px] ${isWeekend ? 'bg-slate-50/70' : ''}`;
 
           if (isMatch) {
+            // Find week index for color matching
             let weekIdx = 0;
             weeks.forEach((w, idx) => {
-              if (w.some(wd => {
-                const wdKey = `${wd.getFullYear()}-${String(wd.getMonth() + 1).padStart(2, '0')}-${String(wd.getDate()).padStart(2, '0')}`;
-                return wdKey === dKey;
-              })) weekIdx = idx;
+              if (w.some(wd => formatDateKey(wd) === dKey)) weekIdx = idx;
             });
             const cellColor = WEEK_COLORS[weekIdx % WEEK_COLORS.length].cellBg;
 
-            td.innerHTML = `<div class="${cellColor} h-6 w-full rounded shadow-xs flex items-center justify-center text-white text-[10px] font-bold">✓</div>`;
+            td.innerHTML = `
+              <button onclick='openModal(${JSON.stringify(item).replace(/'/g, "&apos;")})' 
+                      class="${cellColor} w-6 h-6 rounded-md text-white shadow-xs hover:scale-110 active:scale-95 transition flex items-center justify-center mx-auto" 
+                      title="${item.actividad}">
+                <i class="fa-solid fa-check text-[10px]"></i>
+              </button>
+            `;
           }
 
           tr.appendChild(td);
@@ -389,8 +702,33 @@
       });
     }
 
-    fetchData();
-    setInterval(fetchData, 120000);
+    function openModal(item) {
+      const modal = document.getElementById('detail-modal');
+      const d = item.dateObj;
+      const dayOfWeek = d.getDay();
+
+      document.getElementById('modal-date-badge').innerText = `${WEEKDAYS_ES[dayOfWeek]}, ${d.getDate()} ${MONTHS_ES[d.getMonth()]} ${d.getFullYear()}`;
+      document.getElementById('modal-title').innerText = item.actividad || 'Sin descripción';
+      document.getElementById('modal-est-desde').innerText = item.estDesde || 'N/A';
+      document.getElementById('modal-est-hasta').innerText = item.estHasta || 'N/A';
+      document.getElementById('modal-fecha').innerText = `${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()}`;
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+    }
+
+    document.getElementById('detail-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'detail-modal') closeModal();
+    });
+
+    // Initial Load & Auto Refresh Interval
+    document.addEventListener('DOMContentLoaded', () => {
+      fetchData();
+      setInterval(fetchData, 120000); // Refreshes every 2 minutes
+    });
   </script>
 </body>
 </html>
